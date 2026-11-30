@@ -2,6 +2,7 @@
 
 Version **4.7.0** targets SmartSearch platform **4.7.0**. Python 3.10 or later is required.
 This source version does not establish PyPI availability or live deployment qualification.
+Maintainers: see [PyPI publishing setup and release steps](docs/PUBLISHING.md).
 
 From a checkout of this version:
 
