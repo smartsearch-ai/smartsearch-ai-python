@@ -12,10 +12,10 @@ import weakref
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from typing import Any, Callable, Iterator, Mapping
+from typing import Any, Callable, Iterator, Literal, Mapping
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, field_validator, model_validator
 
 from ._auth import Credential
 from ._util import (
@@ -65,6 +65,60 @@ class _Model(BaseModel):
         return self.model_dump(mode="json", exclude_none=True)
 
 
+class SearchStrategyConfig(_Model):
+    """Optional public Workspace retrieval settings.
+
+    Omit the whole block to use agent/Workspace defaults. A supplied block does not guarantee
+    per-field inheritance. The server applies effective settings and limits; these fields do
+    not bypass authorization.
+    """
+
+    enabled: StrictBool | None = None
+    max_variants: StrictInt | None = None
+    freshness_boost_enabled: StrictBool | None = None
+    authority_boost_enabled: StrictBool | None = None
+    source_type_weights: dict[str, StrictFloat] | None = None
+    query_expansion_enabled: StrictBool | None = None
+    coverage_selector_enabled: StrictBool | None = None
+    max_keyword_expansions: StrictInt | None = None
+    fanout_compiler_version: Literal["workspace_typed_fanout_v1", "workspace_typed_fanout_v2"] | None = None
+
+    @field_validator("source_type_weights")
+    @classmethod
+    def _weights(cls, value: dict[str, float] | None) -> dict[str, float] | None:
+        if value is not None and any(not key.strip() or not math.isfinite(weight) for key, weight in value.items()):
+            raise ValueError("source_type_weights requires nonblank keys and finite numeric values")
+        return value
+
+
+class QueryEmbedding(_Model):
+    """Caller vector for a CALLER_VECTORS Workspace's immutable embedding contract.
+
+    The server validates model identity, revision, dimensions and normalization. Metric,
+    normalization and target field are server-owned and cannot be supplied here.
+    """
+
+    model_config = ConfigDict(protected_namespaces=("model_validate", "model_dump"))
+
+    values: tuple[StrictFloat, ...] = Field(min_length=1)
+    model_id: str | None = None
+    model_revision: str | None = None
+    shape: tuple[StrictInt, ...] | None = None
+
+    @field_validator("values")
+    @classmethod
+    def _values(cls, value: tuple[float, ...]) -> tuple[float, ...]:
+        if any(not math.isfinite(element) or abs(element) > 3.4028234663852886e38 for element in value):
+            raise ValueError("embedding values must be finite float32-compatible numbers")
+        return value
+
+    @model_validator(mode="after")
+    def _shape(self) -> QueryEmbedding:
+        if self.shape is not None and self.shape != (len(self.values),):
+            raise ValueError("embedding shape must be the rank-one shape [len(values)]")
+        return self
+
+
 class QueryOptions(_Model):
     """Options for Search, Query and Chat. Defaults mirror the server's; streaming is set by the
     ``stream_*`` methods, never here."""
@@ -75,12 +129,13 @@ class QueryOptions(_Model):
     max_iterations: int = Field(4, gt=0)
     max_context_documents: int = Field(12, gt=0)
     cache_policy: CachePolicy = CachePolicy.USE_AND_WRITE
+    embedding: QueryEmbedding | None = None
 
 
 class WorkspaceQueryRequest(_Model):
     """Request body for Workplace Search, Query and Chat, buffered or streaming. Immutable.
 
-    Server-owned attributes (tenant, groups, roles, security keys, guardrails, embeddings, memory
+    Server-owned attributes (tenant, groups, roles, security keys, guardrails, internal vectors, memory
     contents, impersonation) do not exist here: the server derives them from the caller.
 
     Args:
@@ -92,6 +147,7 @@ class WorkspaceQueryRequest(_Model):
             ``match``, ``match_phrase`` and ``range`` over business fields (``title``, ``content``,
             ``source_type``, ``published_at``... or ``metadata.*``). Protected fields are rejected.
         options: :class:`QueryOptions`.
+        search_strategy_config: optional :class:`SearchStrategyConfig` for public retrieval settings.
         memory_mode: :class:`MemoryMode`, or None for the agent's default. Memory is keyed by the
             authenticated identity, so one service key shares one memory.
     """
@@ -105,6 +161,7 @@ class WorkspaceQueryRequest(_Model):
     source_ids: tuple[str, ...] | None = None
     project_ids: tuple[str, ...] | None = None
     memory_mode: MemoryMode | None = None
+    search_strategy_config: SearchStrategyConfig | None = None
 
     @field_validator("query")
     @classmethod

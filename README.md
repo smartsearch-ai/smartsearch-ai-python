@@ -1,5 +1,130 @@
 # SmartSearch AI SDK for Python
 
+Version **4.7.0** targets SmartSearch platform **4.7.0**. Python 3.10 or later is required.
+This source version does not establish PyPI availability or live deployment qualification.
+
+From a checkout of this version:
+
+```bash
+python -m pip install .
+```
+
+## Workplace search, answers and chat
+
+The SDK calls the public API through your Gateway `api_url`. Workspace configuration,
+membership, document permissions and agentic licensing still apply.
+
+All routes below are `POST /workspace/v1/workspaces/{workspace_id}/...`.
+
+| SDK method | Route | Server behavior |
+|---|---|---|
+| `workplace().search(...)` | `/search` | Regular retrieval with sources; forces `retrieval_only` |
+| `workplace().query(...)` | `/query` | Agentic query; defaults to `retrieval_only`; set `Mode.ANSWER` for an answer |
+| `workplace().chat(...)` | `/chat` | Conversational answer; forces `answer`; reuse returned `session_id` |
+| `workplace().stream_query(...)` | `/query` | Same query modes, with SSE |
+| `workplace().stream_chat(...)` | `/chat` | Conversational answer with SSE |
+
+`query(...)` does **not** select answer mode automatically. The SDK forwards the request's
+mode; `/search` and `/chat` enforce their modes on the server. Streaming methods set
+`options.stream=true` and `Accept: text/event-stream`; buffered methods request JSON.
+
+```python
+import os
+from smartsearch_ai import Mode, SmartSearchAi, WorkspaceQueryRequest
+
+with SmartSearchAi(
+    api_url=os.environ["SMARTSEARCH_API_URL"],
+    admin_url=os.environ["SMARTSEARCH_ADMIN_URL"],
+    auth_url=os.environ["SMARTSEARCH_AUTH_URL"],
+    realm=os.environ["SMARTSEARCH_REALM"],
+    client_id=os.environ["SMARTSEARCH_CLIENT_ID"],
+    client_secret=os.environ["SMARTSEARCH_CLIENT_SECRET"],
+    read_timeout=120,
+) as client:
+    workspace_id = os.environ["SMARTSEARCH_WORKSPACE_ID"]
+    workplace = client.workplace()
+
+    retrieved = workplace.search(workspace_id, WorkspaceQueryRequest(query="refund policy"))
+    print(retrieved.body)
+
+    answered = workplace.query(
+        workspace_id, WorkspaceQueryRequest(query="What is the refund policy?", mode=Mode.ANSWER)
+    )
+    print(answered.body)
+
+    first = workplace.chat(workspace_id, WorkspaceQueryRequest(query="Explain the refund policy."))
+    followup = workplace.chat(workspace_id, WorkspaceQueryRequest(
+        query="Does that include subscriptions?", session_id=first.body["session_id"]
+    ))
+    print(followup.body)
+
+    with workplace.stream_query(workspace_id, WorkspaceQueryRequest(
+        query="Summarize the policy.", mode=Mode.ANSWER
+    )) as stream:
+        for event in stream:
+            print(event.event, event.payload)
+        print(stream.result.body)  # Authoritative terminal response after run.completed.
+```
+
+Use `stream_chat(...)` with `session_id` for streaming conversation turns. Close streams with
+`with`; the SDK raises `SmartSearchError` for failed or incomplete streams. Buffered
+`WorkspaceResult.body` and streamed result bodies preserve the server's JSON fields.
+
+The equivalent public API answer request uses the same explicit mode:
+
+```bash
+curl --fail-with-body "$SMARTSEARCH_API_URL/workspace/v1/workspaces/$SMARTSEARCH_WORKSPACE_ID/query" \
+  -H "Authorization: Bearer $SMARTSEARCH_ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' -H 'Accept: application/json' \
+  --data '{"query":"What is the refund policy?","mode":"answer"}'
+```
+
+## Optional retrieval settings and caller vectors
+
+Version 4.7.0 adds typed `SearchStrategyConfig` and `QueryEmbedding`. Omit the whole strategy
+block to use agent/Workspace defaults. A supplied block does not guarantee per-field
+inheritance. Existing requests keep their wire format.
+
+```python
+from smartsearch_ai import QueryEmbedding, QueryOptions, SearchStrategyConfig, WorkspaceQueryRequest
+
+request = WorkspaceQueryRequest(
+    query="refund policy",
+    search_strategy_config=SearchStrategyConfig(
+        max_variants=3,
+        source_type_weights={"pdf": 1.5},
+        query_expansion_enabled=True,
+        fanout_compiler_version="workspace_typed_fanout_v2",
+    ),
+)
+
+# Only for a CALLER_VECTORS Workspace configured for this exact model and vector contract.
+caller_vector_request = WorkspaceQueryRequest(
+    query="refund policy",
+    options=QueryOptions(embedding=QueryEmbedding(
+        model_id="your-configured-model", model_revision="your-configured-revision",
+        shape=[2], values=[0.6, 0.8],  # Replace with the actual model output and dimensions.
+    )),
+)
+```
+
+`SearchStrategyConfig` also supports `enabled`, `freshness_boost_enabled`,
+`authority_boost_enabled`, `coverage_selector_enabled` and `max_keyword_expansions`.
+Compiler values are `workspace_typed_fanout_v1` or `workspace_typed_fanout_v2`.
+Source weights require nonblank keys and finite numbers. Effective strategy limits remain
+server-owned.
+
+Embedding values must be a nonempty, finite, rank-one numeric vector within float32 range.
+Optional `shape` must equal `[len(values)]`. Model identity, revision (including omission),
+dimensions and normalization must match the Workspace's immutable contract; the server
+validates that contract. Managed-embedding and lexical-only Workspaces reject caller vectors.
+Metric, normalization and target field cannot be overridden. Unknown fields, identity/security
+overrides, internal query vectors and server-owned guardrails are not exposed by these models.
+
+These additions cover the public query request fields above, not every platform management API.
+Offline wire-contract tests do not establish live authorization, model readiness or deployment
+compatibility; qualify those against your configured Gateway and Workspace before release use.
+
 ## Registering users
 
 `users().submit_job(...)` registers users through an integration that an administrator set up in SmartSearch
