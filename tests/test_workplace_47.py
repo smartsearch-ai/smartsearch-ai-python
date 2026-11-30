@@ -122,3 +122,30 @@ def test_request_rejects_server_owned_and_unknown_fields(field):
 def test_options_reject_internal_query_embedding():
     with pytest.raises(ValidationError):
         QueryOptions(query_embedding={"values": [1.0]})
+
+
+def test_strategy_weights_are_immutable_snapshots_after_validation():
+    weights = {"pdf": 1.5}
+    strategy = SearchStrategyConfig(source_type_weights=weights)
+    request = WorkspaceQueryRequest(query="q", search_strategy_config=strategy)
+    weights["pdf"] = float("nan")
+    assert strategy.source_type_weights == {"pdf": 1.5}
+    assert request.to_dict()["search_strategy_config"]["source_type_weights"] == {"pdf": 1.5}
+    with pytest.raises(TypeError):
+        strategy.source_type_weights["pdf"] = float("nan")
+    with pytest.raises(TypeError):
+        del strategy.source_type_weights["pdf"]
+    exported = request.to_dict()
+    exported["search_strategy_config"]["source_type_weights"]["pdf"] = float("nan")
+    assert request.to_dict()["search_strategy_config"]["source_type_weights"] == {"pdf": 1.5}
+    assert request.model_copy(deep=True).to_dict() == request.to_dict()
+    assert WorkspaceQueryRequest.model_validate(request.to_dict()).to_dict() == request.to_dict()
+
+
+def test_embedding_sequences_are_immutable_snapshots_after_validation():
+    values, shape = [0.6, 0.8], [2]
+    embedding = QueryEmbedding(values=values, shape=shape)
+    values[0], shape[0] = float("nan"), 3
+    assert embedding.to_dict() == {"values": [0.6, 0.8], "shape": [2]}
+    with pytest.raises(TypeError):
+        embedding.values[0] = float("nan")

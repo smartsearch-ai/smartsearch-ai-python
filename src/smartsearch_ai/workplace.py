@@ -15,7 +15,7 @@ from enum import Enum
 from typing import Any, Callable, Iterator, Literal, Mapping
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, field_serializer, field_validator, model_validator
 
 from ._auth import Credential
 from ._util import (
@@ -65,6 +65,25 @@ class _Model(BaseModel):
         return self.model_dump(mode="json", exclude_none=True)
 
 
+@dataclass(frozen=True, eq=False)
+class _SourceTypeWeights(Mapping[str, float]):
+    """An immutable, copyable snapshot; nested model fields must not bypass validation."""
+
+    _entries: tuple[tuple[str, float], ...]
+
+    def __getitem__(self, key: str) -> float:
+        for name, value in self._entries:
+            if name == key:
+                return value
+        raise KeyError(key)
+
+    def __iter__(self) -> Iterator[str]:
+        return (name for name, _ in self._entries)
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+
 class SearchStrategyConfig(_Model):
     """Optional public Workspace retrieval settings.
 
@@ -77,7 +96,7 @@ class SearchStrategyConfig(_Model):
     max_variants: StrictInt | None = None
     freshness_boost_enabled: StrictBool | None = None
     authority_boost_enabled: StrictBool | None = None
-    source_type_weights: dict[str, StrictFloat] | None = None
+    source_type_weights: Mapping[str, StrictFloat] | None = None
     query_expansion_enabled: StrictBool | None = None
     coverage_selector_enabled: StrictBool | None = None
     max_keyword_expansions: StrictInt | None = None
@@ -85,10 +104,14 @@ class SearchStrategyConfig(_Model):
 
     @field_validator("source_type_weights")
     @classmethod
-    def _weights(cls, value: dict[str, float] | None) -> dict[str, float] | None:
+    def _weights(cls, value: Mapping[str, float] | None) -> Mapping[str, float] | None:
         if value is not None and any(not key.strip() or not math.isfinite(weight) for key, weight in value.items()):
             raise ValueError("source_type_weights requires nonblank keys and finite numeric values")
-        return value
+        return None if value is None else _SourceTypeWeights(tuple(value.items()))
+
+    @field_serializer("source_type_weights")
+    def _serialize_weights(self, value: Mapping[str, float] | None) -> dict[str, float] | None:
+        return None if value is None else dict(value)
 
 
 class QueryEmbedding(_Model):
