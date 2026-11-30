@@ -59,7 +59,9 @@ from .workplace import (
     MemoryMode,
     Mode,
     Output,
+    QueryEmbedding,
     QueryOptions,
+    SearchStrategyConfig,
     UserWorkplace,
     Workplace,
     WorkspaceMemberRequest,
@@ -82,7 +84,8 @@ __all__ = [
     "TermsAgg", "CardinalityAgg", "NeuralMode", "Normalization", "Combination",
     # workplace
     "Workplace", "UserWorkplace", "WorkspaceQueryRequest", "QueryOptions", "Mode", "MemoryMode", "Output",
-    "CachePolicy", "WorkspaceRequestContext", "WorkspaceResult", "WorkspaceStream", "WorkspaceStreamEvent",
+    "CachePolicy", "QueryEmbedding", "SearchStrategyConfig", "WorkspaceRequestContext", "WorkspaceResult",
+    "WorkspaceStream", "WorkspaceStreamEvent",
     "WorkspaceMemberRequest", "MemberRole", "WorkspacePrincipalGrantRequest",
     # provisioning
     "Users", "ScopeKind", "JobKind", "JobState", "Scope", "Grants", "SourceGrant", "Membership", "Profile",
