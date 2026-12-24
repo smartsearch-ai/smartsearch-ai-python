@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Exact stable package version (for example, 4.7.0)'
+        description: 'Exact stable package version (for example, 4.7.1)'
         required: true
         type: string
       source_sha:
@@ -135,7 +135,7 @@ jobs:
           python -m pip check
           python - <<'PY'
           import importlib.metadata, os
-          from smartsearch_ai import QueryEmbedding, SearchStrategyConfig, SmartSearchAi
+          from smartsearch_ai import QueryEmbedding, SearchStrategyConfig, SmartSearchAi, WorkspaceUploader
           assert importlib.metadata.version('smartsearch-ai') == os.environ['RELEASE_VERSION']
           print('Verified public package version, SDK exports, dependencies, and both distribution hashes')
           PY

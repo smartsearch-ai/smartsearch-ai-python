@@ -1,9 +1,10 @@
 """SmartSearch AI SDK for Python: project search, Workplace and user provisioning.
 
-Start with :class:`SmartSearchAi`.
+Use :class:`WorkspaceUploader` for scoped uploads and :class:`SmartSearchAi` for other operations.
 """
 
 from ._client import SmartSearchAi
+from ._uploader import WorkspaceUploader
 from ._version import __version__
 from .errors import (
     EXTERNAL_IDENTITY_NOT_SUPPORTED,
@@ -74,7 +75,7 @@ from .workplace import (
 )
 
 __all__ = [
-    "__version__", "SmartSearchAi",
+    "__version__", "SmartSearchAi", "WorkspaceUploader",
     # errors
     "SmartSearchError", "AuthenticationError", "PermissionDeniedError", "NotFoundError", "ConflictError",
     "RequestTimeoutError", "TransportError", "INTEGRATION_NOT_FOUND", "EXTERNAL_IDENTITY_REQUIRED",
