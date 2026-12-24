@@ -23,6 +23,10 @@ It does not grant search, deletion, configuration or agent management. The uploa
 `Authorization: ApiKey <key>` directly to the Gateway. Use HTTPS. Plain HTTP is accepted
 only for local loopback testing.
 
+If an upload returns HTTP 403 with `CRAWLER_MANAGED_SOURCE`, stop sending batches.
+Ask the Workspace owner for a separate upload source and key. Update the source ID
+and key together. The crawler keeps its original source and permissions.
+
 Prepare `batch.json` with a nonempty `documents` array. See the
 [group, role and security key examples](https://github.com/smartsearch-ai/smartsearch-ai-integration-examples/blob/main/docs/WORKPLACE_INGESTION.md)
 for a complete sample with linked documents. For the standard

@@ -49,10 +49,28 @@ def _payload(documents: list[dict[str, Any]]) -> bytes:
         raise ValueError("Documents must be valid JSON objects") from None
 
 
+def _crawler_managed(response: httpx.Response) -> bool:
+    try:
+        body = response.json()
+    except (ValueError, RecursionError):
+        return False
+    error = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(error, dict):
+        return False
+    return error.get("code") in ("CRAWLER_MANAGED_SOURCE", "CRAWLER_OUTPUT_OWNED")
+
+
 def _receipt(response: httpx.Response) -> WorkspaceResult:
     status = response.status_code
     request_id = safe_request_id(response.headers.get("X-Request-Id"))
     # Error responses can echo documents or credentials. Never copy server text into diagnostics.
+    if status == 403 and _crawler_managed(response):
+        raise error_type(status)(
+            "A crawler manages this source. Ask the Workspace owner for a separate upload source and key.",
+            status_code=status,
+            code="CRAWLER_MANAGED_SOURCE",
+            request_id=request_id,
+        )
     if status != 200:
         raise error_type(status)(
             "Workspace upload rejected",

@@ -214,6 +214,40 @@ def test_rejections_do_not_redirect_retry_or_echo_provider_content(
     assert DOCUMENT["content"] not in str(vars(failure.value))
 
 
+@pytest.mark.parametrize("code", ["CRAWLER_MANAGED_SOURCE", "CRAWLER_OUTPUT_OWNED"])
+def test_crawler_ownership_returns_only_safe_guidance(code, requests):
+    sent, responses = requests
+    error = {"code": code, "message": KEY + DOCUMENT["content"]}
+    responses.append(httpx.Response(403, json={"error": error}))
+    with (
+        WorkspaceUploader(**SETTINGS) as uploader,
+        pytest.raises(PermissionDeniedError) as failure,
+    ):
+        uploader.upload_documents([DOCUMENT])
+
+    assert len(sent) == 1
+    assert failure.value.status_code == 403
+    assert failure.value.code == "CRAWLER_MANAGED_SOURCE"
+    assert "separate upload source and key" in str(failure.value)
+    assert KEY not in str(vars(failure.value))
+    assert DOCUMENT["content"] not in str(vars(failure.value))
+
+
+@pytest.mark.parametrize("body", ["invalid", "[]", '{"error":{"code":[]}}'])
+def test_invalid_error_body_stays_generic(body, requests):
+    sent, responses = requests
+    responses.append(httpx.Response(403, text=body))
+    with (
+        WorkspaceUploader(**SETTINGS) as uploader,
+        pytest.raises(PermissionDeniedError) as failure,
+    ):
+        uploader.upload_documents([DOCUMENT])
+
+    assert len(sent) == 1
+    assert failure.value.code is None
+    assert failure.value.message == "Workspace upload rejected"
+
+
 @pytest.mark.parametrize(
     ("failure_type", "expected"),
     [(httpx.ReadTimeout, RequestTimeoutError), (httpx.ConnectError, TransportError)],
