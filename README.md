@@ -1,6 +1,6 @@
 # SmartSearch AI SDK for Python
 
-Version **4.7.0** targets SmartSearch platform **4.7.0**. Python 3.10 or later is required.
+Version **4.7.1** targets SmartSearch platform **4.7.0**. Python 3.10 or later is required.
 This source version does not establish PyPI availability or live deployment qualification.
 Maintainers: see [PyPI publishing setup and release steps](docs/PUBLISHING.md).
 
@@ -9,6 +9,63 @@ From a checkout of this version:
 ```bash
 python -m pip install .
 ```
+
+## Upload documents to one existing Workspace source
+
+Use `WorkspaceUploader` from a trusted backend. Ask your SmartSearch administrator for a Gateway
+origin, the Workspace and pushed-document source UUIDs, and a key with the `workspace_upload`
+scope restricted to that source. The deployment must support this scope. Save the raw key in
+a secret manager and inject it as `SMARTSEARCH_INGESTION_KEY`. Never put it in browser code.
+
+The key permits bulk upserts at
+`POST /workspace/v1/workspaces/{workspace_id}/data-sources/{source_id}/documents:bulk`.
+It does not grant search, deletion, configuration or agent management. The uploader sends
+`Authorization: ApiKey <key>` directly to the Gateway. Use HTTPS. Plain HTTP is accepted
+only for local loopback testing.
+
+Prepare `batch.json` with a nonempty `documents` array. See the
+[group, role and security key examples](https://github.com/smartsearch-ai/smartsearch-ai-integration-examples/blob/main/docs/WORKPLACE_INGESTION.md)
+for a complete sample with linked documents. For the standard
+mapping, include these fields in each document.
+
+| Fields | What to supply |
+|---|---|
+| `document_id`, `source_type` | A stable document ID and the source type configured for the destination |
+| `title`, `content`, `source_url`, `updated_at` | The document text, original URL and ISO 8601 modification timestamp |
+| `tenant_id` | The destination Workspace's tenant ID |
+| `owners`, `groups`, `roles`, `security_keys` | Access lists from the source. Use canonical SmartSearch principal IDs for owners and preserve the intended visibility |
+
+Use your administrator's field mapping when it differs. The uploader passes through custom
+fields and optional `source_native_id`, `relationships`, `author`, `published_at`, `snippet`
+and `metadata`. The server validates the source contract. The example below wraps the array
+in the API's `documents` field for you.
+
+```python
+import json
+import os
+from pathlib import Path
+
+from smartsearch_ai import WorkspaceUploader
+
+documents = json.loads(Path("batch.json").read_text(encoding="utf-8"))["documents"]
+with WorkspaceUploader(
+    api_url=os.environ["SMARTSEARCH_API_BASE_URL"],
+    workspace_id=os.environ["SMARTSEARCH_WORKSPACE_ID"],
+    source_id=os.environ["SMARTSEARCH_SOURCE_ID"],
+    ingestion_key=os.environ["SMARTSEARCH_INGESTION_KEY"],
+) as uploader:
+    receipt = uploader.upload_documents(documents)
+
+accepted = receipt.body["accepted_count"]
+if accepted != len(documents):
+    raise RuntimeError(f"Accepted {accepted} of {len(documents)} documents")
+print(f"Accepted {accepted} documents for processing")
+```
+
+The SDK sends each batch once and does not follow redirects. A timeout leaves the outcome
+uncertain. Check the submission before retrying. Acceptance can precede chunking, embedding
+and indexing. Keep the request ID and any returned processing job ID for diagnostics.
+Verify retrieval separately with a search credential authorized to read the document.
 
 ## Workplace search, answers and chat
 
@@ -34,7 +91,7 @@ import os
 from smartsearch_ai import Mode, SmartSearchAi, WorkspaceQueryRequest
 
 with SmartSearchAi(
-    api_url=os.environ["SMARTSEARCH_API_URL"],
+    api_url=os.environ["SMARTSEARCH_API_BASE_URL"],
     admin_url=os.environ["SMARTSEARCH_ADMIN_URL"],
     auth_url=os.environ["SMARTSEARCH_AUTH_URL"],
     realm=os.environ["SMARTSEARCH_REALM"],
@@ -74,7 +131,7 @@ Use `stream_chat(...)` with `session_id` for streaming conversation turns. Close
 The equivalent public API answer request uses the same explicit mode:
 
 ```bash
-curl --fail-with-body "$SMARTSEARCH_API_URL/workspace/v1/workspaces/$SMARTSEARCH_WORKSPACE_ID/query" \
+curl --fail-with-body "$SMARTSEARCH_API_BASE_URL/workspace/v1/workspaces/$SMARTSEARCH_WORKSPACE_ID/query" \
   -H "Authorization: Bearer $SMARTSEARCH_ACCESS_TOKEN" \
   -H 'Content-Type: application/json' -H 'Accept: application/json' \
   --data '{"query":"What is the refund policy?","mode":"answer"}'

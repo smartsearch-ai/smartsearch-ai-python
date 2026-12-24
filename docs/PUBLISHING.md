@@ -2,7 +2,7 @@
 
 Package: `smartsearch-ai`; source: `smartsearch-ai/smartsearch-ai-python`, branch `main`.
 Version comes from `src/smartsearch_ai/_version.py`. Preparing this workflow does not
-publish 4.7.0 or establish availability on PyPI.
+publish 4.7.1 or establish availability on PyPI.
 
 ## One-time owner setup
 
@@ -40,7 +40,7 @@ git fetch origin main
 source_sha=$(git rev-parse origin/main)
 gh workflow run publish-pypi.yml \
   --repo smartsearch-ai/smartsearch-ai-python --ref main \
-  -f version=4.7.0 -f source_sha="$source_sha"
+  -f version=4.7.1 -f source_sha="$source_sha"
 ```
 
 The workflow rejects a non-main ref, a SHA that differs from the dispatched commit,

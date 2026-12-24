@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "smartsearch-ai"
 dynamic = ["version"]
-description = "Python SDK for SmartSearch AI project search, Workplace and user provisioning"
+description = "Python SDK for SmartSearch AI project search, Workplace, scoped document uploads and user provisioning"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }

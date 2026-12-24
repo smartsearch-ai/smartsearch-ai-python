@@ -873,7 +873,8 @@ class Workplace:
     """Workplace search, answers and chat plus member and source-grant administration.
 
     Every method takes an optional ``context`` (:class:`WorkspaceRequestContext`). Workspace, source
-    and agent setup, ingestion and readiness are not part of this API. Thread-safe. Streams from
+    and agent setup and readiness are managed separately. Use :class:`smartsearch_ai.WorkspaceUploader`
+    for uploads with a scoped ingestion key. Thread-safe. Streams from
     ``stream_*`` must be closed by the caller (use ``with``).
     """
 
